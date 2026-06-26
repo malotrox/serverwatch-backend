@@ -1,0 +1,70 @@
+services:
+  db:
+    image: timescale/timescaledb:latest-pg16
+    container_name: serverwatch-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: serverwatch-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    command: ["redis-server", "--appendonly", "yes"]
+
+  # ── Se activan más adelante, cuando exista el código ───────
+  #
+  # ingestion-svc:
+  #   build:
+  #     context: .
+  #     dockerfile: Dockerfile.ingestion
+  #   container_name: serverwatch-ingestion
+  #   restart: unless-stopped
+  #   env_file: .env
+  #   ports:
+  #     - "${INGESTION_PORT:-8001}:8001"
+  #   depends_on:
+  #     db:
+  #       condition: service_healthy
+  #     redis:
+  #       condition: service_healthy
+  #
+  # api-svc:
+  #   build:
+  #     context: .
+  #     dockerfile: Dockerfile.api
+  #   container_name: serverwatch-api
+  #   restart: unless-stopped
+  #   env_file: .env
+  #   ports:
+  #     - "${API_PORT:-8000}:8000"
+  #   depends_on:
+  #     db:
+  #       condition: service_healthy
+  #     redis:
+  #       condition: service_healthy
+
+volumes:
+  pgdata:
+  redisdata:
