@@ -1,12 +1,11 @@
 """
 Lógica del WebSocket que reciben los Agentes de Monitoreo.
 
-PRIMER CORTE MÍNIMO -- decisiones deliberadas que se deben mejorar
-después (cada una está marcada abajo con NOTA):
-
-  - Sin validación de token (auto-registro abierto).
+Estado actual:
+  - Sin validación de token (auto-registro abierto) -- TEMPORAL.
   - Sin batch writes: cada métrica se guarda con su propio INSERT.
-  - Sin evaluación de alertas (no existe alert_rules todavía).
+  - Con evaluación de alertas: cada métrica se evalúa contra las
+    reglas activas del servidor y publica en Redis si se dispara.
 
 NOTA PARA QUIEN CONSTRUYA api-svc: el auto-registro de este archivo
 es temporal. El flujo real debe ser: admin crea el servidor y genera
@@ -22,6 +21,8 @@ from fastapi import WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ingestion.alert_eval import evaluate_alerts
+from ingestion.redis_publisher import publish_alert
 from ingestion.validator import AgentRegistration, MetricPacket
 from shared.db.models.metric import Metric
 from shared.db.models.server import Server, ServerStatus
@@ -100,6 +101,15 @@ async def handle_agent_connection(websocket: WebSocket, db: AsyncSession) -> Non
             server.status = ServerStatus.ONLINE
 
             await db.commit()
+
+            # ── Evaluación de alertas ───────────────────────────
+            # Se ejecuta DESPUÉS del commit de la métrica, para que
+            # alert_history pueda referenciar el server_id ya
+            # persistido. Si no hay reglas activas para este servidor,
+            # evaluate_alerts retorna [] sin hacer ninguna query extra.
+            triggered = await evaluate_alerts(server.id, packet, db)
+            for alert in triggered:
+                await publish_alert(alert)
 
     except WebSocketDisconnect:
         logger.info(

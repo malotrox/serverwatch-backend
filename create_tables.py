@@ -24,6 +24,9 @@ from shared.db.base import Base
 # Importamos los modelos aunque no se usen "directamente" en este
 # archivo (por eso el # noqa). Si no se importan, SQLAlchemy nunca
 # se entera de que existen, y create_all() no crearía sus tablas.
+from shared.db.models.ai_chat_history import AIChatHistory  # noqa: F401
+from shared.db.models.alert_history import AlertHistory  # noqa: F401
+from shared.db.models.alert_rule import AlertRule  # noqa: F401
 from shared.db.models.metric import Metric  # noqa: F401
 from shared.db.models.server import Server  # noqa: F401
 from shared.db.models.user import User  # noqa: F401
